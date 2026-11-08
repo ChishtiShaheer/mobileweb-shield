@@ -134,3 +134,11 @@ def test_ui_high_impact_actions_require_confirmation():
         assert handler in js, handler
     css = (ROOT / "frontend/style.css").read_text()
     assert "button.confirming" in css and "#status.warn" in css
+
+def test_ui_admin_threshold_loaded_on_login():
+    """Admin threshold field must be filled right after login, not only after a page reload."""
+    js = (ROOT / "frontend/app.js").read_text()
+    set_user = js[js.index("function setUser("):js.index("async function loadSettings(")]
+    assert "if (role === 'admin') loadSettings();" in set_user
+    assert "$('#thr').value = ''" in set_user  # cleared on logout
+    assert "async function loadSettings()" in js and "api('/admin/settings')" in js

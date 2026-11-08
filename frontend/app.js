@@ -101,9 +101,16 @@ function setUser(u) {
   if (u) {
     renderNotes();
     if (['admin', 'analyst'].includes(role) && navigator.onLine) loadServerNotes();
+    if (role === 'admin') loadSettings();
   } else {
     clearEditing();
+    $('#thr').value = '';
   }
+}
+
+// Admin: show the current risk threshold as soon as an admin is signed in (login or reload).
+async function loadSettings() {
+  try { const s = await api('/admin/settings'); $('#thr').value = s.risk_threshold; } catch (e) { /* not admin / offline */ }
 }
 
 // ----- Tab navigation -----
@@ -337,6 +344,6 @@ $('#rrep').onclick = guard(async () => show('#repout', await api('/report')));
       reg.update();
     }).catch(() => say('Service worker not installed (integrity check or no network)', true));
   }
-  try { const m = await api('/auth/me'); setUser({...m.user, csrf: m.csrf}); const s = await api('/admin/settings').catch(() => null); if (s) $('#thr').value = s.risk_threshold; } catch (e) { /* signed out */ }
+  try { const m = await api('/auth/me'); setUser({...m.user, csrf: m.csrf}); } catch (e) { /* signed out */ }
   net();
 })();
