@@ -13,7 +13,7 @@
 ```bash
 python scripts/setup.py && python scripts/run.py test
 ```
-Running the test suite executes all 34 automated unit and integration tests, measures engine latency, computes detection rates, and writes `docs/eval_metrics.json`. To capture raw test execution logs for the submission report:
+Running the test suite executes all 35 automated unit and integration tests, measures engine latency, computes detection rates, and writes `docs/eval_metrics.json`. To capture raw test execution logs for the submission report:
 ```bash
 python scripts/run.py test > docs/test_log.txt
 ```
@@ -24,9 +24,10 @@ python scripts/run.py test > docs/test_log.txt
 | Criterion | Target | How Verified | Status |
 |---|---|---|---|
 | Functional requirements FR-1..FR-7 demonstrable | All 7 | Automated test suite + interactive 10-15m demo walkthrough | **PASSED (7/7)** |
-| Automated test pass rate | >= 80% | `pytest` full test suite (34/34 passing) | **PASSED (100%)** |
+| Automated test pass rate | >= 80% | `pytest` full test suite (35/35 passing) | **PASSED (100%)** |
 | Unresolved critical defects | 0 | Automated suites for CSRF, XSS, IDOR, SQLi, and secret exposure | **ZERO DEFECTS** |
 | Rule-based security metrics | Coverage, FP, FN, latency | `tests/test_engine_metrics.py` -> `docs/eval_metrics.json` | **PASSED** |
+| High-impact actions require authorization and confirmation | 6 actions | Server-side RBAC/ownership tests + `test_ui_high_impact_actions_require_confirmation` + manual demo step 7 | **PASSED** |
 | Evidence mapping | 100% of claims | Every claim mapped to an automated test and log line | **VERIFIED** |
 
 ---
@@ -55,7 +56,7 @@ python scripts/run.py test > docs/test_log.txt
 
 ---
 
-## 5. Automated Test Inventory (34 Tests Total)
+## 5. Automated Test Inventory (35 Tests Total)
 
 ### Engine & Rule Metrics (`tests/test_engine_metrics.py`)
 1. `test_xss_rule_metrics` — Validates 0 false positives, 0 false negatives, latency < 5ms.
@@ -96,6 +97,7 @@ python scripts/run.py test > docs/test_log.txt
 32. `test_service_worker_cache_invalidation_logic` — Validates PWA service worker versioning and legacy cache purging.
 33. `test_dashboard_tab_navigation_markup` — Validates tab navigation markup and module filter attributes.
 34. `test_rate_limiter_multiple_ip_isolation` — Ensures IP-specific rate limiting prevents collateral lockouts across different clients.
+35. `test_ui_high_impact_actions_require_confirmation` — Verifies two-step confirmation (no blocking browser dialogs) on device-loss, session revoke, note delete, conflict overwrite, password change, and threshold change.
 
 ---
 
@@ -105,7 +107,7 @@ Measured automatically via `tests/test_engine_metrics.py` and recorded in `docs/
 
 | Metric | Result | Target Benchmark | Pass/Fail |
 |---|---|---|---|
-| **Total Test Count** | **34 / 34 passing** | >= 80% passing | **PASS (100%)** |
+| **Total Test Count** | **35 / 35 passing** | >= 80% passing | **PASS (100%)** |
 | **XSS Detection Rate** | **100% (10 / 10)** | 100% on malicious samples | **PASS** |
 | **False Positive Rate** | **0% (0 / 9)** | 0% on benign samples | **PASS** |
 | **False Negative Rate** | **0% (0 / 10)** | 0% on malicious samples | **PASS** |

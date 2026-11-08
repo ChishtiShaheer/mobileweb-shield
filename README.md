@@ -41,7 +41,7 @@ Navigate to **http://127.0.0.1:5173** in your browser.
 ```bash
 python scripts/run.py test
 ```
-Executes all **34 automated tests** (~35s), generates `docs/eval_metrics.json`, and records full results in `docs/test_log.txt`.
+Executes all **35 automated tests** (~40s), generates `docs/eval_metrics.json`, and records full results in `docs/test_log.txt`.
 
 ### Docker Deployment (Optional)
 ```bash
@@ -118,6 +118,9 @@ The suite strictly adheres to a 5-layer separation of concerns:
 5. **Exporting Data:** Click **Export CSV**. The server streams an audit export sanitized against spreadsheet formula injection (`=`, `+`, `-`, `@`, `\t`, `\r`).
 6. **Emergency Device Revocation:** In the **Sessions** tab, click **I lost a device: revoke ALL my sessions** to immediately purge all active tokens across all devices.
 
+> [!NOTE]
+> **High-impact actions use two-step confirmation.** Device-loss revocation, single-session revocation, note deletion, *Overwrite server with mine*, password change, and risk-threshold changes all require a second click on the red **Confirm: …?** button within 5 seconds. Pressing `Esc`, moving focus away, or waiting cancels the action. No browser dialogs are used.
+
 ---
 
 ## 5. Reproducible 10–15 Minute Demonstration Script
@@ -130,7 +133,7 @@ The suite strictly adheres to a 5-layer separation of concerns:
 | **4** | Test offline queue (T1) | Toggle DevTools *Offline*. Save note -> queue = 1. Toggle *Online* -> auto-sync completes. |
 | **5** | Test cache integrity (T3) | Under Tools, verify `/app.js` with fake hash `deadbeef` -> `DENY (HASH_MISMATCH)`. |
 | **6** | Test stolen session (T2) | Simulate abnormal User-Agent in Tools -> score exceeds threshold -> session auto-revoked. |
-| **7** | Emergency device loss (T5) | Click *I lost a device*. All analyst sessions terminated; report viewer remains unaffected. |
+| **7** | Emergency device loss (T5) | Click *I lost a device* once -> button arms as *Confirm: revoke ALL sessions and sign out?* (press `Esc` to show cancel). Click again -> all analyst sessions terminated; report viewer remains unaffected. |
 | **8** | Admin audit & verify (FR-7) | Log in as `admin`. Open audit trail, click *Verify chain* -> `valid: true`. Click *Export CSV*. |
 
 ---
@@ -143,6 +146,7 @@ The suite strictly adheres to a 5-layer separation of concerns:
 - **Input Validation & Sanitization:** Server-side Pydantic models, body limit capped at 128 KB, 50 ops/sync ceiling, stable HTTP status codes (401, 403, 413, 422, 429).
 - **Defense in Depth:** Zero DOM sinks (`innerHTML`, `eval(`) in client code, strict CSP (`script-src 'self'`), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`.
 - **Database Hardening:** 100% parameterized queries; SQLite triggers preventing UPDATE or DELETE on audit logs.
+- **High-Impact Action Confirmation:** Server-side authorization plus a client-side two-step confirmation (arm, then confirm within 5s) on device-loss revocation, session revocation, note deletion, conflict overwrite, password change, and threshold changes.
 - **Export Safety:** Leading formula triggers (`=`, `+`, `-`, `@`, `\t`, `\r`) stripped from user-controlled export columns.
 
 ---
