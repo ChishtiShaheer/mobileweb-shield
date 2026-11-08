@@ -142,3 +142,17 @@ def test_ui_admin_threshold_loaded_on_login():
     assert "if (role === 'admin') loadSettings();" in set_user
     assert "$('#thr').value = ''" in set_user  # cleared on logout
     assert "async function loadSettings()" in js and "api('/admin/settings')" in js
+
+def test_ui_sync_status_colour_reflects_outcome():
+    """A rejected sync must not be announced in the green success style."""
+    js = (ROOT / "frontend/app.js").read_text()
+    flush = js[js.index("async function flush("):js.index("$('#sync').onclick")]
+    assert "r.status === 'rejected'" in flush and "r.status === 'conflict'" in flush
+    assert "say(summary, rejected.length > 0, conflicts.length > 0)" in flush
+
+def test_ui_rejected_notes_offer_only_edit_and_delete():
+    """Notes the server rejected were never stored: no Decrypt/Edit, only 'Edit & resend' and Delete."""
+    js = (ROOT / "frontend/app.js").read_text()
+    render = js[js.index("function renderNotes("):js.index("function queueOp(")]
+    assert "n.error ? [btn('Edit & resend', startEdit)]" in render
+    assert "Fixing rejected note" in render

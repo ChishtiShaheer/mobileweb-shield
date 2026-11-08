@@ -189,16 +189,20 @@ function renderNotes() {
     if (q && !(n.tag || '').toLowerCase().includes(q)) continue;
     count++;
     const status = n.conflict ? `CONFLICT (server v${n.conflict})` : n.error ? `REJECTED ${n.error}` : n.pending ? 'pending' : 'synced';
-    const items = [
+    const startEdit = guard(async () => {
+      if (!$('#pass').value) throw Object.assign(new Error('Enter passphrase to decrypt and edit'), {code: 'LOCAL'});
+      $('#body').value = await decrypt($('#pass').value, n.iv, n.ct);
+      $('#tag').value = n.tag || '';
+      editing = {lid: n.lid, id: n.id, version: n.version};
+      $('#editing').textContent = n.error
+        ? `Fixing rejected note (${n.error}): correct it, then Save to resend`
+        : `Editing "${n.tag || 'no tag'}" (base v${n.version})`;
+      $('#editing').hidden = false;
+    });
+    // A note the server rejected was never stored: offer only "Edit & resend" and Delete.
+    const items = n.error ? [btn('Edit & resend', startEdit)] : [
       btn('Decrypt', guard(async () => { $('#opened').textContent = await decrypt($('#pass').value, n.iv, n.ct); })),
-      btn('Edit', guard(async () => {
-        if (!$('#pass').value) throw Object.assign(new Error('Enter passphrase to decrypt and edit'), {code: 'LOCAL'});
-        $('#body').value = await decrypt($('#pass').value, n.iv, n.ct);
-        $('#tag').value = n.tag || '';
-        editing = {lid: n.lid, id: n.id, version: n.version};
-        $('#editing').textContent = `Editing "${n.tag || 'no tag'}" (base v${n.version})`;
-        $('#editing').hidden = false;
-      }))
+      btn('Edit', startEdit)
     ];
     if (n.conflict) items.push(btn('Overwrite server with mine', confirmed('overwrite server copy', guard(async () => { queueOp(n, n.conflict); await flush(); })), 'danger compact'));
     items.push(btn('Delete', confirmed('delete note', guard(async () => {
@@ -250,7 +254,11 @@ async function flush() {
     else if (r.status === 'conflict') n.conflict = r.version; else n.error = r.code;
   });
   store('notes', notes); store('queue', q.slice(results.length));
-  say(results.map(r => r.status).join(', ') || 'Nothing to sync'); renderNotes();
+  // Red if the server rejected anything, amber for conflicts, green only when everything applied.
+  const rejected = results.filter(r => r.status === 'rejected');
+  const conflicts = results.filter(r => r.status === 'conflict');
+  const summary = results.map(r => r.status === 'rejected' && r.code ? `rejected (${r.code})` : r.status).join(', ') || 'Nothing to sync';
+  say(summary, rejected.length > 0, conflicts.length > 0); renderNotes();
 }
 $('#sync').onclick = guard(flush);
 
