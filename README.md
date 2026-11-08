@@ -41,7 +41,7 @@ Navigate to **http://127.0.0.1:5173** in your browser.
 ```bash
 python scripts/run.py test
 ```
-Executes all **35 automated tests** (~40s), generates `docs/eval_metrics.json`, and records full results in `docs/test_log.txt`.
+Executes all **36 automated tests** (~40s), generates `docs/eval_metrics.json`, and records full results in `docs/test_log.txt`.
 
 ### Docker Deployment (Optional)
 ```bash
@@ -111,7 +111,7 @@ The suite strictly adheres to a 5-layer separation of concerns:
 5. **Session Risk Simulation:** Open the **Tools** tab. Run *Stolen-session simulation* to observe how deviations in simulated User-Agent or IP address trigger heuristic scoring (`FLAG` or `REVOKE`).
 
 ### For the Administrator:
-1. **Risk Policy Configuration:** Sign in as `admin`. Open the **Audit Trail** tab. Set the risk threshold (e.g. `50`). All changes are recorded in the audit log.
+1. **Risk Policy Configuration:** Sign in as `admin`. Open the **Audit Trail** tab. The current risk threshold is shown as soon as you sign in. Change it (e.g. `50`) and click **Save threshold**, then confirm. All changes are recorded in the audit log.
 2. **Inspecting Audit Events:** Click **Load audit log**. Filter events by Action (`LOGIN`, `NOTE_SYNC`) or Outcome (`OK`, `DENIED`, `WARN`).
 3. **Verifying Tamper-Evidence:** Click **Verify chain**. The system walks the SHA-256 hash chain and confirms that zero records have been altered, inserted, or removed.
 4. **Explaining Events:** Click **Explain** next to any audit entry. MobileWeb Shield uses Gemini (or the built-in deterministic rule engine fallback) to deliver a clear 4-sentence summary of the security event.
