@@ -119,3 +119,18 @@ def test_rate_limiter_multiple_ip_isolation():
     assert limiter.blocked(key_ip1, max_fail=5, window=60) is True
     # Different IP should not be blocked
     assert limiter.blocked(key_ip2, max_fail=5, window=60) is False
+
+def test_ui_high_impact_actions_require_confirmation():
+    """Proposal: 'High-impact actions require authorization and confirmation.'"""
+    js = (ROOT / "frontend/app.js").read_text()
+    assert "function confirmed(" in js and "CONFIRM_MS" in js
+    assert "confirm(" not in js.replace("confirmed(", "")  # no blocking browser dialogs
+    for action in ["'delete note'", "'overwrite server copy'", "'revoke session'",
+                   "'revoke ALL sessions and sign out'",
+                   "'change password and sign out other devices'", "'change risk threshold'"]:
+        assert f"confirmed({action}" in js or action in js, f"missing confirmation: {action}"
+    for handler in ["$('#lost').onclick = confirmed(", "$('#chgpw').onclick = confirmed(",
+                    "$('#setthr').onclick = confirmed("]:
+        assert handler in js, handler
+    css = (ROOT / "frontend/style.css").read_text()
+    assert "button.confirming" in css and "#status.warn" in css

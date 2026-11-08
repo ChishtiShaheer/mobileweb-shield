@@ -6,10 +6,10 @@ const uid = () => crypto.randomUUID();
 const store = (k, v) => v === undefined ? JSON.parse(localStorage.getItem(k + user) || '[]') : localStorage.setItem(k + user, JSON.stringify(v));
 
 let statusTimer = null;
-function say(msg, bad) {
+function say(msg, bad, warn) {
   const s = $('#status');
   s.textContent = msg;
-  s.className = bad ? 'bad' : 'ok';
+  s.className = bad ? 'bad' : warn ? 'warn' : 'ok';
   if (statusTimer) clearTimeout(statusTimer);
   if (!bad) statusTimer = setTimeout(() => { s.className = ''; s.textContent = ''; }, 4500);
 }
@@ -26,6 +26,31 @@ function btn(label, fn, cls = 'secondary compact') {
   b.textContent = label; b.className = cls; b.onclick = fn;
   return b;
 }
+
+// ----- Two-step confirmation for high-impact actions -----
+// First click arms the button ("Confirm ...?"); a second click within CONFIRM_MS runs the action.
+// Esc, moving focus away, or the timeout disarms it. No browser dialogs (they block the page).
+const CONFIRM_MS = 5000;
+let armed = null;
+function disarm() {
+  if (!armed) return;
+  const {b, label, timer} = armed;
+  clearTimeout(timer);
+  b.textContent = label; b.classList.remove('confirming'); b.removeAttribute('aria-pressed');
+  armed = null;
+}
+function confirmed(prompt, fn) {
+  return async function (...a) {
+    const b = this instanceof HTMLElement ? this : a[0] && a[0].currentTarget;
+    if (armed && armed.b === b) { disarm(); return fn(...a); }
+    disarm();
+    armed = {b, label: b.textContent, timer: setTimeout(disarm, CONFIRM_MS)};
+    b.textContent = `Confirm: ${prompt}?`; b.classList.add('confirming'); b.setAttribute('aria-pressed', 'true');
+    say(`Click "${b.textContent}" again within ${CONFIRM_MS / 1000}s to proceed, or press Esc to cancel.`, false, true);
+  };
+}
+addEventListener('keydown', e => { if (e.key === 'Escape' && armed) { disarm(); say('Cancelled'); } });
+addEventListener('focusout', e => { if (armed && e.target === armed.b) setTimeout(() => { if (armed && document.activeElement !== armed.b) disarm(); }, 0); });
 
 async function api(path, method = 'GET', body) {
   const h = {'Content-Type': 'application/json'}; if (csrf) h['X-CSRF-Token'] = csrf;
@@ -168,14 +193,14 @@ function renderNotes() {
         $('#editing').hidden = false;
       }))
     ];
-    if (n.conflict) items.push(btn('Overwrite server with mine', () => { queueOp(n, n.conflict); flush(); }));
-    items.push(btn('Delete', guard(async () => {
+    if (n.conflict) items.push(btn('Overwrite server with mine', confirmed('overwrite server copy', guard(async () => { queueOp(n, n.conflict); await flush(); })), 'danger compact'));
+    items.push(btn('Delete', confirmed('delete note', guard(async () => {
       if (n.id) await api(`/notes/${n.id}`, 'DELETE');
       store('queue', store('queue').filter(o => o.lid !== n.lid));
       store('notes', store('notes').filter(x => x.lid !== n.lid));
       if (editing && editing.lid === n.lid) { clearEditing(); $('#body').value = ''; }
       say('Note deleted'); renderNotes();
-    }), 'danger compact'));
+    })), 'danger compact'));
     li(ul, `[${n.tag || 'no tag'}] v${n.version} - ${status}`, ...items);
   }
   if (count === 0) {
@@ -235,11 +260,11 @@ const loadSessions = guard(async () => {
   for (const s of r.sessions) {
     const st = s.revoked_at ? `revoked (${s.revoke_reason})` : 'active';
     li(ul, `${s.username} | ${s.ip} | ${(s.ua || '').slice(0, 40)} | ${st}${s.id === r.current ? ' | THIS SESSION' : ''}`,
-      ...(s.revoked_at ? [] : [btn('Revoke', guard(async () => { await api(`/sessions/${s.id}/revoke`, 'POST'); say('Session revoked'); loadSessions(); }), 'danger compact')]));
+      ...(s.revoked_at ? [] : [btn('Revoke', confirmed(s.id === r.current ? 'revoke THIS session' : 'revoke session', guard(async () => { await api(`/sessions/${s.id}/revoke`, 'POST'); say('Session revoked'); loadSessions(); })), 'danger compact')]));
   }
 });
 $('#rsess').onclick = loadSessions;
-$('#lost').onclick = guard(async () => { const r = await api('/device-loss', 'POST', {}); say(`${r.sessions_revoked} session(s) revoked`); setUser(null); });
+$('#lost').onclick = confirmed('revoke ALL sessions and sign out', guard(async () => { const r = await api('/device-loss', 'POST', {}); say(`${r.sessions_revoked} session(s) revoked`); setUser(null); }));
 
 // ----- Tools -----
 const show = (id, o) => { $(id).textContent = JSON.stringify(o, null, 2); };
@@ -275,15 +300,15 @@ if ($('#newpw')) {
   };
 }
 if ($('#chgpw')) {
-  $('#chgpw').onclick = guard(async () => {
+  $('#chgpw').onclick = confirmed('change password and sign out other devices', guard(async () => {
     const r = await api('/auth/change-password', 'POST', {current_password: $('#curpw').value, new_password: $('#newpw').value});
     $('#curpw').value = ''; $('#newpw').value = ''; $('#pwstrength').textContent = '';
     say(`Password updated (${r.other_sessions_revoked} other session(s) revoked)`);
-  });
+  }));
 }
 
 // ----- Admin -----
-$('#setthr').onclick = guard(async () => { show('#adminout', await api('/admin/settings', 'PUT', {risk_threshold: +$('#thr').value})); say('Threshold updated (audited)'); });
+$('#setthr').onclick = confirmed('change risk threshold', guard(async () => { show('#adminout', await api('/admin/settings', 'PUT', {risk_threshold: +$('#thr').value})); say('Threshold updated (audited)'); }));
 $('#raudit').onclick = guard(async () => {
   const qs = new URLSearchParams({limit: '100'});
   if ($('#afilter') && $('#afilter').value.trim()) qs.set('action', $('#afilter').value.trim());
