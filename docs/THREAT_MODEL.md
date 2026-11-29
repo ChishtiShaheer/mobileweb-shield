@@ -31,7 +31,7 @@ Boundaries: (1) device/browser, (2) server and database, (3) external AI API.
 | 5 | Cache poisoning / tampered update | SHA-256 manifest verification in SW install, allowlist, `/api` never cached | `test_T3_cache_poisoning` |
 | 6 | Server-side data breach reveals notes | notes encrypted client-side (PBKDF2-310k + AES-GCM-256); server stores ciphertext only | `test_T1_...ciphertext_only` |
 | 7 | Privilege escalation / IDOR | server-side role checks, ownership checks on notes and sessions, generic 403, audited | `test_authorization_and_generic_denial` |
-| 8 | Lost/stolen device | self-service + admin remote revocation of all sessions | `test_T5_device_loss` |
+| 8 | Lost/stolen device or password exposure | self-service + admin remote revocation of all sessions; password rotation revokes other sessions | `test_T5_device_loss`, `test_password_change_policy_and_session_revocation` |
 | 9 | Audit log tampering / repudiation | DB triggers block UPDATE/DELETE; SHA-256 hash chain; verify endpoint | `test_audit_append_only_and_tamper_evident` |
 | 10 | Replay / duplicate offline submissions | idempotent `op_id`, optimistic version check | `test_T1_...`, `test_Tfinal_...` |
 | 11 | DoS via oversized/malformed input | 128 KB body limit, Pydantic field limits, 50 ops/sync, stable 4xx errors | `test_Tfinal_...` |

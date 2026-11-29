@@ -23,7 +23,7 @@ Only the frontend port is published; the backend is reachable only through the f
 
 ### Run tests
 ```bash
-python scripts/run.py test       # 19 automated tests, ~25 s (bcrypt hashing dominates)
+python scripts/run.py test       # 23 automated tests, ~24 s (bcrypt hashing dominates)
 ```
 
 ## 2. Demo accounts (seeded; change in `.env` before any real use)
@@ -46,7 +46,7 @@ Repository      backend/app/db.py            parameterized SQLite, append-only h
 AI helper       backend/app/explain.py       Gemini 2.5 Flash explanations (redacted input)
 Fixtures        tests/fixtures/samples.json  safe sample inputs
 ```
-Requirement mapping: FR-1 `manifest.webmanifest`+`sw.js` | FR-2 `/api/auth/*` (bcrypt, HttpOnly SameSite=Strict cookie, CSRF, lockout) | FR-3 `app.js` Web Crypto + `/api/notes` (server sees ciphertext only) | FR-4 offline queue in `app.js` + `/api/notes/sync` | FR-5 `/api/cache-policy` + SHA-256-verified `sw.js` | FR-6 `/api/sessions/*`, `/api/device-loss`, automatic risk-based revocation | FR-7 `/api/audit*`.
+Requirement mapping: FR-1 `manifest.webmanifest`+`sw.js` | FR-2 `/api/auth/*` (bcrypt, HttpOnly SameSite=Strict cookie, CSRF, lockout, password rotation) | FR-3 `app.js` Web Crypto + `/api/notes` (edit/delete/filter; server sees ciphertext only) | FR-4 offline queue in `app.js` + `/api/notes/sync` | FR-5 `/api/cache-policy` + SHA-256-verified `sw.js` | FR-6 `/api/sessions/*`, `/api/device-loss`, automatic risk-based revocation | FR-7 `/api/audit*` (with action/outcome filtering).
 Storage note: no IndexedDB is used. The encrypted notes and queue live in `localStorage` as **ciphertext**; the passphrase is held only in memory.
 
 ## 5. Demo script (10-15 min)
