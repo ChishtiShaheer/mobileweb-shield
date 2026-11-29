@@ -192,6 +192,17 @@ def notes(r: Request):
     s = auth(r, ["admin", "analyst"])
     return {"notes": db.q("SELECT id,tag,iv,ct,version,updated FROM notes WHERE user_id=? ORDER BY updated DESC", (s["user_id"],))}
 
+@app.delete("/api/notes/{note_id}")
+def delete_note(note_id: str, r: Request):
+    s = auth(r, ["admin", "analyst"])
+    n = db.q("SELECT id FROM notes WHERE id=? AND user_id=?", (note_id, s["user_id"]), one=True)
+    if not n:
+        db.audit(s["username"], s["role"], "NOTE_DELETE", "DENIED", {"note": note_id})
+        raise ApiError(404, "NOT_FOUND", "Note not found")
+    db.x("DELETE FROM notes WHERE id=? AND user_id=?", (note_id, s["user_id"]))
+    db.audit(s["username"], s["role"], "NOTE_DELETE", "OK", {"note": note_id})
+    return {"deleted": note_id}
+
 @app.post("/api/notes/sync")
 def sync(body: SyncIn, r: Request):
     s = auth(r, ["admin", "analyst"])

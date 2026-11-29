@@ -38,6 +38,15 @@ def test_T1_conflict_duplicate_and_ciphertext_only(login):
     assert dup["status"] == "duplicate"
     assert db.q("SELECT ct FROM notes WHERE id=?", (nid,), one=True)["ct"] == "Y2lwaGVy"   # opaque ciphertext stored as received
 
+def test_note_delete_and_ownership(login):
+    a, adm, v = login("analyst"), login("admin"), login("viewer")
+    nid = a.post("/api/notes/sync", {"ops": [op("del-op-0001")]}).json()["results"][0]["note_id"]
+    assert v.c.delete(f"/api/notes/{nid}", headers=v.h).status_code == 403
+    assert adm.c.delete(f"/api/notes/{nid}", headers=adm.h).status_code == 404
+    assert a.c.delete(f"/api/notes/{nid}", headers=a.h).json()["deleted"] == nid
+    assert a.c.delete(f"/api/notes/{nid}", headers=a.h).status_code == 404
+    assert db.q("SELECT 1 FROM audit WHERE action='NOTE_DELETE' AND outcome='OK'")
+
 # ---------- T2 stolen session ----------
 def test_T2_stolen_session(login):
     a = login("analyst")

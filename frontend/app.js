@@ -1,7 +1,7 @@
 'use strict';
 const $ = s => document.querySelector(s);
 const enc = new TextEncoder(), dec = new TextDecoder();
-let csrf = null, user = null;
+let csrf = null, user = null, editing = null;
 const uid = () => crypto.randomUUID();
 const store = (k, v) => v === undefined ? JSON.parse(localStorage.getItem(k + user) || '[]') : localStorage.setItem(k + user, JSON.stringify(v));
 
@@ -54,7 +54,12 @@ function setUser(u) {
   const role = u && u.role;
   $('#p-notes').hidden = !['admin', 'analyst'].includes(role); $('#p-tools').hidden = $('#p-notes').hidden;
   $('#p-sess').hidden = !u; $('#p-report').hidden = !u; $('#p-admin').hidden = role !== 'admin';
-  if (u) renderNotes();
+  if (u) {
+    renderNotes();
+    if (['admin', 'analyst'].includes(role) && navigator.onLine) loadServerNotes();
+  } else {
+    clearEditing();
+  }
 }
 function net() {
   const o = navigator.onLine;
@@ -73,12 +78,51 @@ $('#login').onclick = guard(async () => {
 $('#logout').onclick = guard(async () => { await api('/auth/logout', 'POST'); setUser(null); say('Logged out'); });
 
 // ----- Notes + offline queue -----
+function clearEditing() {
+  editing = null;
+  const el = $('#editing');
+  if (el) { el.hidden = true; el.textContent = ''; }
+}
+async function loadServerNotes() {
+  try {
+    const r = await api('/notes');
+    const local = store('notes');
+    const byId = new Map(local.filter(x => x.id).map(x => [x.id, x]));
+    const merged = local.filter(x => !x.id || x.pending || x.conflict || x.error);
+    for (const s of r.notes) {
+      const prev = byId.get(s.id);
+      if (prev && (prev.pending || prev.conflict || prev.error)) continue;
+      merged.push({lid: prev ? prev.lid : s.id, id: s.id, version: s.version, iv: s.iv, ct: s.ct, tag: s.tag, pending: false});
+    }
+    store('notes', merged);
+    renderNotes();
+  } catch (e) { /* offline or unauthorized */ }
+}
 function renderNotes() {
   const ul = $('#notes'); ul.replaceChildren(); $('#qlen').textContent = store('queue').length;
+  const q = ($('#nsearch') ? $('#nsearch').value : '').trim().toLowerCase();
   for (const n of store('notes')) {
+    if (q && !(n.tag || '').toLowerCase().includes(q)) continue;
     const status = n.conflict ? `CONFLICT (server v${n.conflict})` : n.error ? `REJECTED ${n.error}` : n.pending ? 'pending' : 'synced';
-    const items = [btn('Decrypt', guard(async () => { $('#opened').textContent = await decrypt($('#pass').value, n.iv, n.ct); }))];
+    const items = [
+      btn('Decrypt', guard(async () => { $('#opened').textContent = await decrypt($('#pass').value, n.iv, n.ct); })),
+      btn('Edit', guard(async () => {
+        if (!$('#pass').value) throw Object.assign(new Error('Enter passphrase to decrypt and edit'), {code: 'LOCAL'});
+        $('#body').value = await decrypt($('#pass').value, n.iv, n.ct);
+        $('#tag').value = n.tag || '';
+        editing = {lid: n.lid, id: n.id, version: n.version};
+        $('#editing').textContent = `Editing "${n.tag || 'no tag'}" (base v${n.version})`;
+        $('#editing').hidden = false;
+      }))
+    ];
     if (n.conflict) items.push(btn('Overwrite server with mine', () => { queueOp(n, n.conflict); flush(); }));
+    items.push(btn('Delete', guard(async () => {
+      if (n.id) await api(`/notes/${n.id}`, 'DELETE');
+      store('queue', store('queue').filter(o => o.lid !== n.lid));
+      store('notes', store('notes').filter(x => x.lid !== n.lid));
+      if (editing && editing.lid === n.lid) { clearEditing(); $('#body').value = ''; }
+      say('Note deleted'); renderNotes();
+    }), 'danger compact'));
     li(ul, `[${n.tag || 'no tag'}] v${n.version} - ${status}`, ...items);
   }
 }
@@ -91,9 +135,19 @@ function persist(n) { const l = store('notes').filter(x => x.lid !== n.lid); l.u
 $('#save').onclick = guard(async () => {
   if (!$('#pass').value || !$('#body').value) throw Object.assign(new Error('Passphrase and note text required'), {code: 'LOCAL'});
   const e = await encrypt($('#pass').value, $('#body').value);
-  queueOp({lid: uid(), id: null, version: 0, iv: e.iv, ct: e.ct, tag: $('#tag').value}, 0);
+  if (editing) {
+    queueOp({lid: editing.lid, id: editing.id, version: editing.version, iv: e.iv, ct: e.ct, tag: $('#tag').value}, editing.version);
+    clearEditing();
+  } else {
+    queueOp({lid: uid(), id: null, version: 0, iv: e.iv, ct: e.ct, tag: $('#tag').value}, 0);
+  }
   $('#body').value = ''; say('Saved locally (encrypted) and queued'); await flush();
 });
+$('#lock').onclick = () => {
+  $('#pass').value = ''; $('#body').value = ''; $('#opened').textContent = '';
+  clearEditing(); say('Vault locked (passphrase and plaintext cleared)');
+};
+if ($('#nsearch')) $('#nsearch').oninput = renderNotes;
 async function flush() {
   const q = store('queue'); if (!q.length || !navigator.onLine) { renderNotes(); return; }
   const {results} = await api('/notes/sync', 'POST', {ops: q.slice(0, 50).map(({lid, ...o}) => o)});

@@ -71,10 +71,16 @@
         <label for="body">Note content</label>
         <textarea id="body" rows="3" placeholder="Write sensitive note content here..."></textarea>
       </div>
+      <p id="editing" class="hint" hidden></p>
       <div class="actions">
         <button id="save">Save note (queued)</button>
         <button id="sync" class="secondary">Sync now</button>
+        <button id="lock" class="secondary">Lock vault</button>
         <span class="queue-pill">Pending queue: <strong id="qlen">0</strong></span>
+      </div>
+      <div class="field">
+        <label for="nsearch">Filter notes by tag</label>
+        <input id="nsearch" placeholder="Search notes by tag...">
       </div>
       <ul id="notes" class="list"></ul>
       <pre id="opened" class="output" aria-live="polite"></pre>
