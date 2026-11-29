@@ -17,13 +17,38 @@ def check_password_policy(pw: str) -> list:
     if not re.search(r"\d", pw): r.append("NEEDS_DIGIT")
     return r
 
+def evaluate_password_strength(pw: str) -> dict:
+    """Return unmet policy rules plus a 0-100 strength score and label."""
+    missing = check_password_policy(pw)
+    score = 0
+    if len(pw) >= 10:
+        score += 30
+    elif len(pw) >= 6:
+        score += 15
+    if len(pw) >= 14:
+        score += 10
+    if re.search(r"[a-z]", pw):
+        score += 15
+    if re.search(r"[A-Z]", pw):
+        score += 15
+    if re.search(r"\d", pw):
+        score += 15
+    if re.search(r"[^A-Za-z0-9]", pw):
+        score += 15
+    score = min(score, 100)
+    label = "strong" if not missing and score >= 80 else ("fair" if not missing else "weak")
+    return {"valid": not missing, "missing": missing, "score": score, "label": label}
+
 # ---------- XSS / injection scanning (T4) ----------
 XSS_RULES = {
     "script_tag": r"<\s*/?\s*script",
     "event_handler": r"\bon[a-z]+\s*=",
     "javascript_uri": r"javascript\s*:",
-    "dangerous_tag": r"<\s*(iframe|img|svg|object|embed|link|meta|style)\b",
+    "data_html_uri": r"data\s*:\s*(text/html|application/xhtml\+xml)",
+    "vbscript_uri": r"vbscript\s*:",
+    "dangerous_tag": r"<\s*(iframe|img|svg|object|embed|link|meta|style|base|form)\b",
     "html_entity_bypass": r"&#x?[0-9a-f]+;?[a-z]*script",
+    "css_expression": r"expression\s*\(",
 }
 def scan_text(text: str) -> dict:
     hits = [n for n, rx in XSS_RULES.items() if re.search(rx, text or "", re.I)]

@@ -20,6 +20,15 @@ def test_xss_rule_metrics():
 
 def test_password_policy():
     assert eng.check_password_policy("Short1") and not eng.check_password_policy("Longenough123")
+    weak = eng.evaluate_password_strength("abc")
+    strong = eng.evaluate_password_strength("Strong#Pass2026")
+    assert not weak["valid"] and weak["label"] == "weak"
+    assert strong["valid"] and strong["label"] == "strong" and strong["score"] >= 80
+
+def test_xss_extended_vectors():
+    assert "data_html_uri" in eng.scan_text("data:text/html;base64,PHNjcmlwdD4=")["indicators"]
+    assert "vbscript_uri" in eng.scan_text("vbscript:msgbox(1)")["indicators"]
+    assert "css_expression" in eng.scan_text("width:expression(alert(1))")["indicators"]
 
 def test_cache_rules_unit():
     man = {"assets": {"/a.js": "abc"}}
