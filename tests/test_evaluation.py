@@ -132,6 +132,26 @@ def test_explain_fallback_without_key(login):
     adm = login("admin"); r = adm.post("/api/explain", {"event_id": 1}).json()
     assert r["source"] == "rule-based" and r["text"]
 
+def test_password_change_policy_and_session_revocation(client, login):
+    a1, a2 = login("analyst"), login("analyst", ua="Phone/2")
+    assert a1.post("/api/auth/change-password", {"current_password": "wrong", "new_password": "New#Password2026"}).status_code == 401
+    weak = a1.post("/api/auth/change-password", {"current_password": "Analyst#Shield2026", "new_password": "short"})
+    assert weak.status_code == 422 and weak.json()["error"]["code"] == "WEAK_PASSWORD"
+    ok = a1.post("/api/auth/change-password", {"current_password": "Analyst#Shield2026", "new_password": "New#Password2026"})
+    assert ok.status_code == 200 and ok.json()["other_sessions_revoked"] == 1
+    assert a2.get("/api/notes").status_code == 401
+    assert client.post("/api/auth/login", json={"username": "analyst", "password": "Analyst#Shield2026"}).status_code == 401
+    assert client.post("/api/auth/login", json={"username": "analyst", "password": "New#Password2026"}).status_code == 200
+    assert db.q("SELECT 1 FROM audit WHERE action='PASSWORD_CHANGE' AND outcome='OK'")
+
+def test_audit_filtering(client, login):
+    client.post("/api/auth/login", json={"username": "admin", "password": "wrong"})
+    adm = login("admin")
+    failed = adm.get("/api/audit?action=LOGIN&outcome=FAILED").json()["events"]
+    ok = adm.get("/api/audit?action=LOGIN&outcome=OK").json()["events"]
+    assert failed and all(e["outcome"] == "FAILED" and e["action"] == "LOGIN" for e in failed)
+    assert ok and all(e["outcome"] == "OK" and e["action"] == "LOGIN" for e in ok)
+
 # ---------- T-final ----------
 def test_Tfinal_malformed_oversized_unauth_repeat_restart(client, login):
     a = login("analyst")

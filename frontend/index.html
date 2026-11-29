@@ -97,6 +97,26 @@
       <ul id="sessions" class="list"></ul>
     </section>
 
+    <section id="p-account" class="card" hidden aria-labelledby="h-acc">
+      <div class="card-head">
+        <h2 id="h-acc">Account Security<small>Rotate your password and automatically revoke other active sessions</small></h2>
+      </div>
+      <div class="field-grid">
+        <div class="field">
+          <label for="curpw">Current password</label>
+          <input id="curpw" type="password" autocomplete="current-password" placeholder="Enter current password">
+        </div>
+        <div class="field">
+          <label for="newpw">New password (10+ chars, upper, lower, digit)</label>
+          <input id="newpw" type="password" autocomplete="new-password" placeholder="Choose a strong password">
+        </div>
+      </div>
+      <p id="pwstrength" class="hint" aria-live="polite"></p>
+      <div class="actions">
+        <button id="chgpw">Update password</button>
+      </div>
+    </section>
+
     <section id="p-tools" class="card" hidden aria-labelledby="h-tools">
       <div class="card-head">
         <h2 id="h-tools">Security Verification Tools<small>Test session anomaly scoring and service-worker asset integrity</small></h2>
@@ -140,6 +160,20 @@
         <div class="field">
           <label for="thr">Risk threshold (10-100)</label>
           <input id="thr" type="number" min="10" max="100">
+        </div>
+        <div class="field">
+          <label for="afilter">Filter audit action (optional)</label>
+          <input id="afilter" placeholder="e.g. LOGIN or NOTE_SYNC">
+        </div>
+        <div class="field">
+          <label for="ofilter">Filter audit outcome</label>
+          <select id="ofilter">
+            <option value="">All outcomes</option>
+            <option value="OK">OK</option>
+            <option value="DENIED">DENIED</option>
+            <option value="FAILED">FAILED</option>
+            <option value="WARN">WARN</option>
+          </select>
         </div>
       </div>
       <div class="actions">

@@ -53,7 +53,7 @@ function setUser(u) {
   $('#logout').hidden = !u; $('#p-login').hidden = !!u;
   const role = u && u.role;
   $('#p-notes').hidden = !['admin', 'analyst'].includes(role); $('#p-tools').hidden = $('#p-notes').hidden;
-  $('#p-sess').hidden = !u; $('#p-report').hidden = !u; $('#p-admin').hidden = role !== 'admin';
+  $('#p-sess').hidden = !u; $('#p-account').hidden = !u; $('#p-report').hidden = !u; $('#p-admin').hidden = role !== 'admin';
   if (u) {
     renderNotes();
     if (['admin', 'analyst'].includes(role) && navigator.onLine) loadServerNotes();
@@ -180,13 +180,43 @@ const show = (id, o) => { $(id).textContent = JSON.stringify(o, null, 2); };
 $('#rsim').onclick = guard(async () => { const me = await api('/auth/me'); show('#toolout', await api('/risk/simulate', 'POST', {session_id: me.session_id, user_agent: $('#rua').value, ip: $('#rip').value})); });
 $('#cver').onclick = guard(async () => show('#toolout', await api('/cache-policy/verify', 'POST', {path: $('#cp').value, sha256: $('#ch').value})));
 
+// ----- Account password change -----
+if ($('#newpw')) {
+  $('#newpw').oninput = () => {
+    const v = $('#newpw').value;
+    if (!v) { $('#pwstrength').textContent = ''; return; }
+    const checks = [];
+    if (v.length < 10) checks.push('10+ chars');
+    if (!/[a-z]/.test(v)) checks.push('lowercase');
+    if (!/[A-Z]/.test(v)) checks.push('uppercase');
+    if (!/\d/.test(v)) checks.push('digit');
+    $('#pwstrength').textContent = checks.length ? `Needs: ${checks.join(', ')}` : 'Policy satisfied';
+  };
+}
+if ($('#chgpw')) {
+  $('#chgpw').onclick = guard(async () => {
+    const r = await api('/auth/change-password', 'POST', {current_password: $('#curpw').value, new_password: $('#newpw').value});
+    $('#curpw').value = ''; $('#newpw').value = ''; $('#pwstrength').textContent = '';
+    say(`Password updated (${r.other_sessions_revoked} other session(s) revoked)`);
+  });
+}
+
 // ----- Admin -----
 $('#setthr').onclick = guard(async () => { show('#adminout', await api('/admin/settings', 'PUT', {risk_threshold: +$('#thr').value})); say('Threshold updated (audited)'); });
 $('#raudit').onclick = guard(async () => {
-  const r = await api('/audit?limit=100'); const tb = $('#audit'); tb.replaceChildren();
+  const qs = new URLSearchParams({limit: '100'});
+  if ($('#afilter') && $('#afilter').value.trim()) qs.set('action', $('#afilter').value.trim());
+  if ($('#ofilter') && $('#ofilter').value) qs.set('outcome', $('#ofilter').value);
+  const r = await api('/audit?' + qs.toString()); const tb = $('#audit'); tb.replaceChildren();
   for (const e of r.events) {
     const tr = document.createElement('tr');
-    [e.id, e.actor, e.action, e.outcome, e.detail].forEach(v => { const td = document.createElement('td'); td.textContent = v; tr.append(td); });
+    [e.id, e.actor, e.action].forEach(v => { const td = document.createElement('td'); td.textContent = v; tr.append(td); });
+    const otd = document.createElement('td');
+    const pill = document.createElement('span');
+    pill.textContent = e.outcome;
+    pill.className = 'pill ' + (e.outcome === 'OK' || e.outcome === 'APPLIED' || e.outcome === 'ALLOW' ? 'ok' : e.outcome === 'WARN' || e.outcome === 'FLAG' ? 'warn' : 'bad');
+    otd.append(pill); tr.append(otd);
+    const dtd = document.createElement('td'); dtd.textContent = e.detail; tr.append(dtd);
     const td = document.createElement('td'); td.append(btn('Explain', guard(async () => { const x = await api('/explain', 'POST', {event_id: e.id}); $('#adminout').textContent = `[${x.source}] ${x.text}`; })));
     tr.append(td); tb.append(tr);
   }

@@ -82,6 +82,10 @@ class LoginIn(BaseModel):
     username: str = Field(min_length=1, max_length=40)
     password: str = Field(min_length=1, max_length=128)
 
+class PasswordChangeIn(BaseModel):
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=1, max_length=128)
+
 class Op(BaseModel):
     op_id: str = Field(min_length=8, max_length=64, pattern=r"^[A-Za-z0-9-]+$")
     note_id: Optional[str] = Field(default=None, max_length=64)
@@ -151,6 +155,27 @@ def logout(r: Request):
     db.x("UPDATE sessions SET revoked_at=?, revoke_reason='LOGOUT' WHERE id=?", (time.time(), s["id"]))
     db.audit(s["username"], s["role"], "LOGOUT", "OK", {"session": s["id"]})
     resp = JSONResponse({"ok": True}); resp.delete_cookie("sid", path="/"); return resp
+
+@app.post("/api/auth/change-password")
+def change_password(body: PasswordChangeIn, r: Request):
+    s = auth(r)
+    u = db.q("SELECT * FROM users WHERE id=?", (s["user_id"],), one=True)
+    if not u or not bcrypt.checkpw(body.current_password.encode(), u["pw_hash"]):
+        db.audit(s["username"], s["role"], "PASSWORD_CHANGE", "FAILED", {"reason": "BAD_CURRENT_PASSWORD"})
+        raise ApiError(401, "INVALID_CREDENTIALS", "Current password is incorrect")
+    if body.current_password == body.new_password:
+        raise ApiError(422, "PASSWORD_REUSE", "New password must differ from current password")
+    missing = eng.check_password_policy(body.new_password)
+    if missing:
+        db.audit(s["username"], s["role"], "PASSWORD_CHANGE", "DENIED", {"missing": missing})
+        raise ApiError(422, "WEAK_PASSWORD", "Password does not meet policy requirements", {"missing": missing})
+    new_hash = bcrypt.hashpw(body.new_password.encode(), bcrypt.gensalt())
+    db.x("UPDATE users SET pw_hash=? WHERE id=?", (new_hash, s["user_id"]))
+    revoked = len(db.q("SELECT id FROM sessions WHERE user_id=? AND id!=? AND revoked_at IS NULL", (s["user_id"], s["id"])))
+    db.x("UPDATE sessions SET revoked_at=?, revoke_reason='PASSWORD_CHANGE' WHERE user_id=? AND id!=? AND revoked_at IS NULL",
+         (time.time(), s["user_id"], s["id"]))
+    db.audit(s["username"], s["role"], "PASSWORD_CHANGE", "OK", {"other_sessions_revoked": revoked})
+    return {"ok": True, "other_sessions_revoked": revoked, "strength": eng.evaluate_password_strength(body.new_password)}
 
 # ---------- sessions / revocation (FR-6) ----------
 @app.get("/api/sessions")
@@ -272,11 +297,16 @@ def put_settings(body: SettingsIn, r: Request):
     return db.get_settings()
 
 @app.get("/api/audit")
-def audit_list(r: Request, limit: int = 100, action: Optional[str] = None):
+def audit_list(r: Request, limit: int = 100, action: Optional[str] = None, outcome: Optional[str] = None):
     auth(r, ["admin"])
     limit = max(1, min(limit, 500))
-    if action: return {"events": db.q("SELECT * FROM audit WHERE action=? ORDER BY id DESC LIMIT ?", (action[:40], limit))}
-    return {"events": db.q("SELECT * FROM audit ORDER BY id DESC LIMIT ?", (limit,))}
+    clauses, params = [], []
+    if action:
+        clauses.append("action=?"); params.append(action[:40].upper())
+    if outcome:
+        clauses.append("outcome=?"); params.append(outcome[:20].upper())
+    where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+    return {"events": db.q(f"SELECT * FROM audit{where} ORDER BY id DESC LIMIT ?", (*params, limit))}
 
 @app.get("/api/audit/verify")
 def audit_verify(r: Request):
