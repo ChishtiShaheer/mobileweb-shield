@@ -5,6 +5,9 @@ sys.path.insert(0, str(ROOT / "backend"))
 os.environ["DB_PATH"] = str(Path(tempfile.mkdtemp()) / "test.db")
 os.environ["GEMINI_API_KEY"] = ""
 os.environ["FRONTEND_DIR"] = str(ROOT / "frontend")
+os.environ["ADMIN_PASSWORD"] = "Admin#Shield2026"
+os.environ["ANALYST_PASSWORD"] = "Analyst#Shield2026"
+os.environ["VIEWER_PASSWORD"] = "Viewer#Shield2026"
 import pytest
 from fastapi.testclient import TestClient
 from app.main import app, limiter

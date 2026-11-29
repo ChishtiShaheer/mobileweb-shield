@@ -1,5 +1,6 @@
 """API/service layer: authn, authz, validation, safe errors. Security logic lives in security_engine."""
 import csv, hashlib, io, json, secrets, time, uuid
+from contextlib import asynccontextmanager
 from typing import List, Optional
 import bcrypt
 from fastapi import FastAPI, Request
@@ -9,12 +10,14 @@ from pydantic import BaseModel, Field
 from . import config, db, security_engine as eng
 from .explain import explain_event
 
-app = FastAPI(title="MobileWeb Shield API", docs_url=None, redoc_url=None, openapi_url=None)
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    db.init_db()
+    yield
+
+app = FastAPI(title="MobileWeb Shield API", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
 limiter = eng.LoginLimiter()
 DUMMY_HASH = bcrypt.hashpw(b"dummy-password", bcrypt.gensalt())
-
-@app.on_event("startup")
-def _startup(): db.init_db()
 
 class ApiError(Exception):
     def __init__(self, status, code, msg, extra=None): self.status, self.code, self.msg, self.extra = status, code, msg, extra or {}
