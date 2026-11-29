@@ -6,8 +6,19 @@ const uid = () => crypto.randomUUID();
 const store = (k, v) => v === undefined ? JSON.parse(localStorage.getItem(k + user) || '[]') : localStorage.setItem(k + user, JSON.stringify(v));
 
 function say(msg, bad) { const s = $('#status'); s.textContent = msg; s.className = bad ? 'bad' : 'ok'; }
-function li(parent, text, ...btns) { const e = document.createElement('li'); e.append(text + ' '); btns.forEach(b => e.append(b)); parent.append(e); }
-function btn(label, fn) { const b = document.createElement('button'); b.textContent = label; b.onclick = fn; return b; }
+function li(parent, text, ...btns) {
+  const e = document.createElement('li');
+  const span = document.createElement('span'); span.textContent = text;
+  const wrap = document.createElement('span'); wrap.className = 'item-btns';
+  btns.forEach(b => wrap.append(b));
+  e.append(span, wrap);
+  parent.append(e);
+}
+function btn(label, fn, cls = 'secondary compact') {
+  const b = document.createElement('button');
+  b.textContent = label; b.className = cls; b.onclick = fn;
+  return b;
+}
 
 async function api(path, method = 'GET', body) {
   const h = {'Content-Type': 'application/json'}; if (csrf) h['X-CSRF-Token'] = csrf;
@@ -45,7 +56,13 @@ function setUser(u) {
   $('#p-sess').hidden = !u; $('#p-report').hidden = !u; $('#p-admin').hidden = role !== 'admin';
   if (u) renderNotes();
 }
-function net() { const o = navigator.onLine; $('#net').textContent = o ? 'online' : 'offline'; if (o && user) flush(); }
+function net() {
+  const o = navigator.onLine;
+  const badge = $('#net');
+  badge.textContent = o ? 'online' : 'offline';
+  badge.classList.toggle('offline', !o);
+  if (o && user) flush();
+}
 addEventListener('online', net); addEventListener('offline', net);
 
 // ----- Login -----
@@ -98,7 +115,7 @@ const loadSessions = guard(async () => {
   for (const s of r.sessions) {
     const st = s.revoked_at ? `revoked (${s.revoke_reason})` : 'active';
     li(ul, `${s.username} | ${s.ip} | ${(s.ua || '').slice(0, 40)} | ${st}${s.id === r.current ? ' | THIS SESSION' : ''}`,
-      ...(s.revoked_at ? [] : [btn('Revoke', guard(async () => { await api(`/sessions/${s.id}/revoke`, 'POST'); say('Session revoked'); loadSessions(); }))]));
+      ...(s.revoked_at ? [] : [btn('Revoke', guard(async () => { await api(`/sessions/${s.id}/revoke`, 'POST'); say('Session revoked'); loadSessions(); }), 'danger compact')]));
   }
 });
 $('#rsess').onclick = loadSessions;
