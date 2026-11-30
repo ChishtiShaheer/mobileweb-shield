@@ -5,7 +5,14 @@ let csrf = null, user = null, editing = null;
 const uid = () => crypto.randomUUID();
 const store = (k, v) => v === undefined ? JSON.parse(localStorage.getItem(k + user) || '[]') : localStorage.setItem(k + user, JSON.stringify(v));
 
-function say(msg, bad) { const s = $('#status'); s.textContent = msg; s.className = bad ? 'bad' : 'ok'; }
+let statusTimer = null;
+function say(msg, bad) {
+  const s = $('#status');
+  s.textContent = msg;
+  s.className = bad ? 'bad' : 'ok';
+  if (statusTimer) clearTimeout(statusTimer);
+  if (!bad) statusTimer = setTimeout(() => { s.className = ''; s.textContent = ''; }, 4500);
+}
 function li(parent, text, ...btns) {
   const e = document.createElement('li');
   const span = document.createElement('span'); span.textContent = text;
@@ -265,7 +272,11 @@ $('#rrep').onclick = guard(async () => show('#repout', await api('/report')));
 
 // ----- Boot -----
 (async () => {
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => say('Service worker not installed (integrity check or no network)', true));
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js').then(reg => {
+      reg.update();
+    }).catch(() => say('Service worker not installed (integrity check or no network)', true));
+  }
   try { const m = await api('/auth/me'); setUser({...m.user, csrf: m.csrf}); const s = await api('/admin/settings').catch(() => null); if (s) $('#thr').value = s.risk_threshold; } catch (e) { /* signed out */ }
   net();
 })();

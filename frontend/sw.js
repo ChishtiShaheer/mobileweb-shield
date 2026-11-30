@@ -1,5 +1,5 @@
 // Update policy: cache only allowlisted assets whose SHA-256 matches the server manifest. /api is never cached.
-const PREFIX = 'mws-';
+const PREFIX = 'mws-v2-';
 self.addEventListener('install', e => e.waitUntil((async () => {
   const m = await (await fetch('/api/cache-policy', {cache: 'no-store'})).json();
   const cache = await caches.open(PREFIX + m.version);
@@ -13,8 +13,10 @@ self.addEventListener('install', e => e.waitUntil((async () => {
   await self.skipWaiting();
 })()));
 self.addEventListener('activate', e => e.waitUntil((async () => {
+  const m = await (await fetch('/api/cache-policy', {cache: 'no-store'}).catch(() => null))?.json?.();
+  const currentKey = m ? PREFIX + m.version : null;
   for (const k of await caches.keys()) {
-    if (k.startsWith(PREFIX)) { const m = await (await fetch('/api/cache-policy', {cache: 'no-store'}).catch(() => null))?.json?.(); if (m && k !== PREFIX + m.version) await caches.delete(k); }
+    if (k !== currentKey) await caches.delete(k);
   }
   await self.clients.claim();
 })()));
