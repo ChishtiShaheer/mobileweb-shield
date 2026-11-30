@@ -95,3 +95,27 @@ def test_session_isolation_and_revocation(client, login):
     assert u1_s1.get("/api/notes").status_code == 401
     assert u1_s2.get("/api/notes").status_code == 200
     assert u2_s1.get("/api/report").status_code == 200
+
+def test_service_worker_cache_invalidation_logic():
+    sw = (ROOT / "frontend/sw.js").read_text()
+    assert "PREFIX = 'mws-v2-'" in sw
+    assert "caches.delete" in sw
+    assert "skipWaiting" in sw and "clients.claim" in sw
+
+def test_dashboard_tab_navigation_markup():
+    html = (ROOT / "frontend/index.html").read_text()
+    assert 'id="nav-tabs"' in html and 'class="tab-nav"' in html
+    for tab in ["all", "notes", "sess", "account", "tools", "admin", "report"]:
+        assert f'data-tab="{tab}"' in html
+
+def test_rate_limiter_multiple_ip_isolation():
+    limiter = eng.LoginLimiter()
+    key_ip1 = ("192.0.2.1", "admin")
+    key_ip2 = ("198.51.100.1", "admin")
+
+    for _ in range(5):
+        limiter.record_fail(key_ip1)
+
+    assert limiter.blocked(key_ip1, max_fail=5, window=60) is True
+    # Different IP should not be blocked
+    assert limiter.blocked(key_ip2, max_fail=5, window=60) is False
