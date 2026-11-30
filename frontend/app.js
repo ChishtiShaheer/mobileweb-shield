@@ -27,7 +27,15 @@ async function api(path, method = 'GET', body) {
   if (!r.ok) throw Object.assign(new Error(t.error ? t.error.message : 'Request failed'), {code: t.error && t.error.code, status: r.status});
   return t;
 }
-const guard = fn => async (...a) => { try { await fn(...a); } catch (e) { say(e.code ? `${e.code}: ${e.message}` : 'Network unavailable (changes stay queued)', true); if (e.status === 401 && user) setUser(null); } };
+const guard = fn => async (...a) => {
+  try {
+    await fn(...a);
+  } catch (e) {
+    const msg = e.code ? `${e.code}: ${e.message}` : (e.message || 'Operation failed');
+    say(msg, true);
+    if (e.status === 401 && user) setUser(null);
+  }
+};
 
 // ----- Web Crypto: PBKDF2 -> AES-GCM-256 -----
 const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b)));
@@ -101,8 +109,11 @@ async function loadServerNotes() {
 function renderNotes() {
   const ul = $('#notes'); ul.replaceChildren(); $('#qlen').textContent = store('queue').length;
   const q = ($('#nsearch') ? $('#nsearch').value : '').trim().toLowerCase();
-  for (const n of store('notes')) {
+  const allNotes = store('notes');
+  let count = 0;
+  for (const n of allNotes) {
     if (q && !(n.tag || '').toLowerCase().includes(q)) continue;
+    count++;
     const status = n.conflict ? `CONFLICT (server v${n.conflict})` : n.error ? `REJECTED ${n.error}` : n.pending ? 'pending' : 'synced';
     const items = [
       btn('Decrypt', guard(async () => { $('#opened').textContent = await decrypt($('#pass').value, n.iv, n.ct); })),
@@ -124,6 +135,12 @@ function renderNotes() {
       say('Note deleted'); renderNotes();
     }), 'danger compact'));
     li(ul, `[${n.tag || 'no tag'}] v${n.version} - ${status}`, ...items);
+  }
+  if (count === 0) {
+    const empty = document.createElement('li');
+    empty.className = 'empty-state';
+    empty.textContent = q ? `No notes matching "${q}"` : 'Vault is empty. Create your first encrypted note above.';
+    ul.append(empty);
   }
 }
 function queueOp(n, base) {
@@ -166,6 +183,13 @@ $('#sync').onclick = guard(flush);
 // ----- Sessions -----
 const loadSessions = guard(async () => {
   const r = await api('/sessions'); const ul = $('#sessions'); ul.replaceChildren();
+  if (!r.sessions || !r.sessions.length) {
+    const empty = document.createElement('li');
+    empty.className = 'empty-state';
+    empty.textContent = 'No active sessions found.';
+    ul.append(empty);
+    return;
+  }
   for (const s of r.sessions) {
     const st = s.revoked_at ? `revoked (${s.revoke_reason})` : 'active';
     li(ul, `${s.username} | ${s.ip} | ${(s.ua || '').slice(0, 40)} | ${st}${s.id === r.current ? ' | THIS SESSION' : ''}`,
@@ -184,12 +208,27 @@ $('#cver').onclick = guard(async () => show('#toolout', await api('/cache-policy
 if ($('#newpw')) {
   $('#newpw').oninput = () => {
     const v = $('#newpw').value;
-    if (!v) { $('#pwstrength').textContent = ''; return; }
+    const bar = $('#pwbar');
+    if (!v) {
+      $('#pwstrength').textContent = '';
+      if (bar) { bar.className = 'pw-bar'; bar.style.width = '0%'; }
+      return;
+    }
     const checks = [];
     if (v.length < 10) checks.push('10+ chars');
     if (!/[a-z]/.test(v)) checks.push('lowercase');
     if (!/[A-Z]/.test(v)) checks.push('uppercase');
     if (!/\d/.test(v)) checks.push('digit');
+    if (bar) {
+      bar.style.width = '';
+      if (checks.length > 2) {
+        bar.className = 'pw-bar weak';
+      } else if (checks.length > 0) {
+        bar.className = 'pw-bar fair';
+      } else {
+        bar.className = 'pw-bar strong';
+      }
+    }
     $('#pwstrength').textContent = checks.length ? `Needs: ${checks.join(', ')}` : 'Policy satisfied';
   };
 }

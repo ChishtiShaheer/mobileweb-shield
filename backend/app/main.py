@@ -318,7 +318,7 @@ def audit_export(r: Request):
     buf = io.StringIO(); w = csv.writer(buf)
     w.writerow(["id", "ts", "actor", "role", "action", "outcome", "detail", "hash"])
     for e in db.q("SELECT * FROM audit ORDER BY id"):
-        w.writerow([str(e[k]).lstrip("=+-@") if k in ("actor", "detail") else e[k] for k in ("id", "ts", "actor", "role", "action", "outcome", "detail", "hash")])
+        w.writerow([str(e[k]).lstrip("=+-@\t\r") if k in ("actor", "detail") else e[k] for k in ("id", "ts", "actor", "role", "action", "outcome", "detail", "hash")])
     db.audit(s["username"], s["role"], "AUDIT_EXPORT", "OK")
     return Response(buf.getvalue(), media_type="text/csv", headers={"Content-Disposition": "attachment; filename=audit.csv"})
 
