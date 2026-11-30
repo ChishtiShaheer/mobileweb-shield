@@ -66,9 +66,13 @@ function setUser(u) {
   user = u && u.username; csrf = u && u.csrf;
   $('#who').textContent = u ? `${u.username} (${u.role})` : 'Signed out';
   $('#logout').hidden = !u; $('#p-login').hidden = !!u;
+  const nav = $('#nav-tabs');
+  if (nav) nav.hidden = !u;
   const role = u && u.role;
+  if ($('#tab-admin')) $('#tab-admin').hidden = role !== 'admin';
   $('#p-notes').hidden = !['admin', 'analyst'].includes(role); $('#p-tools').hidden = $('#p-notes').hidden;
   $('#p-sess').hidden = !u; $('#p-account').hidden = !u; $('#p-report').hidden = !u; $('#p-admin').hidden = role !== 'admin';
+  document.querySelectorAll('.tab-btn').forEach(x => x.classList.toggle('active', x.dataset.tab === 'all'));
   if (u) {
     renderNotes();
     if (['admin', 'analyst'].includes(role) && navigator.onLine) loadServerNotes();
@@ -76,6 +80,37 @@ function setUser(u) {
     clearEditing();
   }
 }
+
+// ----- Tab navigation -----
+document.querySelectorAll('.tab-btn').forEach(b => {
+  b.onclick = () => {
+    document.querySelectorAll('.tab-btn').forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+    const tab = b.dataset.tab;
+    const cards = {
+      notes: $('#p-notes'),
+      sess: $('#p-sess'),
+      account: $('#p-account'),
+      tools: $('#p-tools'),
+      admin: $('#p-admin'),
+      report: $('#p-report')
+    };
+    if (tab === 'all') {
+      if (cards.notes) cards.notes.hidden = false;
+      if (cards.tools) cards.tools.hidden = false;
+      if (cards.sess) cards.sess.hidden = false;
+      if (cards.account) cards.account.hidden = false;
+      if (cards.report) cards.report.hidden = false;
+      if (cards.admin) cards.admin.hidden = false;
+    } else {
+      Object.entries(cards).forEach(([k, el]) => {
+        if (!el) return;
+        el.hidden = k !== tab;
+        if (k === tab) el.scrollIntoView({behavior: 'smooth', block: 'nearest'});
+      });
+    }
+  };
+});
 function net() {
   const o = navigator.onLine;
   const badge = $('#net');
