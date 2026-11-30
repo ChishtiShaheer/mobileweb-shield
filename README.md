@@ -1,74 +1,162 @@
 # MobileWeb Shield: Progressive Web App Security Suite
-Class 2, Group 17 | Proposal 32 | Mobile and Web Security
+**Class 2, Group 17 | Proposal 32 | Domain: Mobile and Web Security**
 
-A mobile-first installable PWA with a Python (FastAPI) API and a SQLite store. It demonstrates **secure login, end-to-end encrypted notes, an offline queue with conflict handling, an integrity-checked cache/update policy, remote session revocation, device-loss response, and a tamper-evident audit view**. Every security decision is returned with rule names, scores, reasons and the engine version, so it can be reproduced.
+A mobile-first, installable Progressive Web Application (PWA) with a Python FastAPI backend and a SQLite data store. It demonstrates **secure offline storage, zero-trust session management, an integrity-checked cache and update policy, remote session revocation, emergency device-loss response, and a tamper-evident audit trail with AI explanations**.
 
-## 1. Quick start (3 steps)
-Requires **Python 3.10+** (and optionally Docker).
+Every security decision (allow/deny, anomaly score, conflict resolution, or verification result) returns explicit rule identifiers, threshold parameters, and engine versions, ensuring complete audit reproducibility.
+
+---
+
+## Team Allocation (Group 17)
+- **Member A (Backend, Database & Authentication):** Chishti Shaheer (`ChishtiShaheer`)
+- **Member B (Security Engine & Evaluation Fixtures):** Bissam Iftikhar (`bissamiftikhar`)
+- **Member C (Frontend PWA, UI Design & QA Testing):** Ali Aznawar (`Ali-Aznawar`)
+
+---
+
+## 1. Quick Start Guide
+
+### Prerequisites
+- Python 3.10+ (tested on Python 3.14.9)
+- Modern web browser (Chrome, Chromium, Firefox, Edge, or Zen Browser)
+- (Optional) Docker & Docker Compose
+
+### 3-Step Setup
 ```bash
-python scripts/setup.py          # creates .venv, runs pip install -r requirements.txt, creates .env
-python scripts/run.py backend    # terminal 1  -> API on http://127.0.0.1:8000
-python scripts/run.py frontend   # terminal 2  -> App on http://127.0.0.1:5173
+# 1. Setup virtual environment, dependencies, and environment files
+python scripts/setup.py
+
+# 2. Start the Backend API (Terminal 1 - http://127.0.0.1:8000)
+python scripts/run.py backend
+
+# 3. Start the Frontend Reverse-Proxy Server (Terminal 2 - http://127.0.0.1:5173)
+python scripts/run.py frontend
 ```
-Open **http://127.0.0.1:5173**. (Windows: use `python`; macOS/Linux: `python3` if needed.)
+Navigate to **http://127.0.0.1:5173** in your browser.
 
-### VS Code "buttons"
-Open the folder in VS Code and accept the recommended extension *Action Buttons*. The status bar then shows **Setup | Backend | Frontend | Tests | Docker** buttons. Without the extension: `Terminal > Run Task...` offers the same tasks (including *Run Backend + Frontend*).
+> [!NOTE]
+> The frontend server on port 5173 acts as a same-origin reverse proxy for `/api` to port 8000. This ensures `HttpOnly`, `SameSite=Strict` session cookies function seamlessly without cross-origin complications.
 
-### Docker (optional)
+### Running Automated Tests
 ```bash
-docker compose up --build        # open http://localhost:5173
+python scripts/run.py test
 ```
-Only the frontend port is published; the backend is reachable only through the frontend proxy.
+Executes all **34 automated tests** (~35s), generates `docs/eval_metrics.json`, and records full results in `docs/test_log.txt`.
 
-### Run tests
+### Docker Deployment (Optional)
 ```bash
-python scripts/run.py test       # 23 automated tests, ~24 s (bcrypt hashing dominates)
+docker compose up --build
 ```
+Publishes only the frontend port (5173); the internal backend (8000) remains isolated in the internal bridge network.
 
-## 2. Demo accounts (seeded; change in `.env` before any real use)
-| Role | Username | Password | Can do |
+---
+
+## 2. Seeded Accounts & Role-Based Access Control (RBAC)
+
+| Role | Username | Seeded Password | Permissions & Capabilities |
 |---|---|---|---|
-| Administrator | `admin` | `Admin#Shield2026` | settings, audit view/verify/export, AI explain, revoke any session, notes, tools |
-| Analyst/operator | `analyst` | `Analyst#Shield2026` | encrypted notes + queue, risk simulation, cache verification, own sessions |
-| Restricted viewer | `viewer` | `Viewer#Shield2026` | login, own sessions, read-only report (notes/audit denied) |
+| **Administrator** | `admin` | `Admin#Shield2026` | Full system access: configure risk thresholds, inspect tamper-evident audit logs, verify hash chain, export sanitized CSV, invoke AI explanations, manage notes, and terminate any user's sessions. |
+| **Analyst (Operator)** | `analyst` | `Analyst#Shield2026` | Operational workflow: client-side encrypted vault, offline note queue, version conflict resolution, stolen session anomaly simulation, and cache integrity verification. |
+| **Restricted Viewer** | `viewer` | `Viewer#Shield2026` | End-user inspection: login, own session review, and read-only aggregate system report (`/api/report`). Strictly denied access to notes and audit logs (HTTP 403). |
 
-## 3. Gemini 2.5 Flash (optional)
-Put your key in `.env` as `GEMINI_API_KEY=...` (get one at aistudio.google.com). In **Administration > Load audit log > Explain** the model explains a (secret-redacted) audit event. Without a key the app falls back to a rule-based explanation, so everything still works.
+---
 
-## 4. Architecture
+## 3. Layered Security Architecture
+
+The suite strictly adheres to a 5-layer separation of concerns:
 ```
-Browser (PWA: UI, Web Crypto AES-GCM, offline queue, service worker)
-   |  same-origin /api  (scripts/frontend_server.py proxies; cookie + CSRF header)
-API layer       backend/app/main.py          authn, authz, validation, safe errors, rate limit
-Security engine backend/app/security_engine.py  pure functions: XSS scan, session risk, conflict policy, cache policy
-Repository      backend/app/db.py            parameterized SQLite, append-only hash-chained audit
-AI helper       backend/app/explain.py       Gemini 2.5 Flash explanations (redacted input)
-Fixtures        tests/fixtures/samples.json  safe sample inputs
++-------------------------------------------------------------------------+
+| Layer 1: Presentation & Client PWA (frontend/)                          |
+| HTML5, Responsive CSS, Web Crypto (AES-GCM-256), Service Worker, LocalQ |
++------------------------------------+------------------------------------+
+                                     | Same-origin reverse proxy (/api)
++------------------------------------v------------------------------------+
+| Layer 2: API & Service Layer (backend/app/main.py)                      |
+| FastAPI, Bcrypt auth, RBAC, CSRF validation, rate limiting, safe errors |
++------------------+----------------------------------+-------------------+
+                   |                                  |
++------------------v---------------+  +---------------v-------------------+
+| Layer 3: Security Engine         |  | Layer 4: Repository Layer         |
+| (backend/app/security_engine.py) |  | (backend/app/db.py)               |
+| Pure, independently testable     |  | Parameterized SQLite, triggers    |
+| XSS rules, risk heuristics,      |  | enforcing append-only audit trail |
+| conflict policy, cache check     |  | with cryptographic hash chain     |
++----------------------------------+  +-----------------------------------+
+                   |
++------------------v------------------------------------------------------+
+| Layer 5: Test Fixtures & AI Assistance                                  |
+| (tests/fixtures/samples.json, backend/app/explain.py)                   |
+| Curated adversarial/benign payloads, optional Gemini 2.5 Flash fallback |
++-------------------------------------------------------------------------+
 ```
-Requirement mapping: FR-1 `manifest.webmanifest`+`sw.js` | FR-2 `/api/auth/*` (bcrypt, HttpOnly SameSite=Strict cookie, CSRF, lockout, password rotation) | FR-3 `app.js` Web Crypto + `/api/notes` (edit/delete/filter; server sees ciphertext only) | FR-4 offline queue in `app.js` + `/api/notes/sync` | FR-5 `/api/cache-policy` + SHA-256-verified `sw.js` | FR-6 `/api/sessions/*`, `/api/device-loss`, automatic risk-based revocation | FR-7 `/api/audit*` (with action/outcome filtering).
-Storage note: no IndexedDB is used. The encrypted notes and queue live in `localStorage` as **ciphertext**; the passphrase is held only in memory.
 
-## 5. Demo script (10-15 min)
-1. Log in as `analyst`. Enter a passphrase, tag and note, then **Save**. The note is encrypted, queued, synced, and shows `v1 synced`. Decrypt it with the passphrase.
-2. **Offline/conflict (T1):** DevTools > Network > *Offline*. Edit/save two notes: the queue grows. Go online: it flushes. Create a conflict by changing a note from a second browser, then see `CONFLICT` and *Overwrite server with mine*.
-3. **XSS (T4):** set tag to `<script>alert(1)</script>`; the server rejects it with `XSS_DETECTED` + the indicator `script_tag`.
-4. **Cache poisoning (T3):** Tools > verify `/app.js` with hash `deadbeef` -> `DENY HASH_MISMATCH`; with the real hash from `/api/cache-policy` -> `ALLOW`.
-5. **Stolen session (T2):** Tools > *Score my current session* -> `REVOKE` with reasons. A real cookie replayed from a different User-Agent is revoked automatically.
-6. **Device loss (T5):** Sessions > *I lost a device*; all sessions end. Log in as `admin` > Sessions to see them revoked.
-7. As `admin`: change the risk threshold, repeat step 5 (different result), open the audit log, **Verify chain**, **Export CSV**, **Explain** an event.
+### 7-Stage Working Sequence
+1. **Installable PWA (FR-1):** Validates device context, registers service worker with cache integrity, and provides standalone offline capability.
+2. **Secure Login (FR-2):** Enforces bcrypt password validation with constant-time dummy hashing, rate-limiting lockout, and issues zero-trust sessions with CSRF tokens.
+3. **Encrypted Local Notes (FR-3):** Client encrypts data using PBKDF2 (310,000 iterations) and AES-GCM-256. Passphrase never touches the network; server stores ciphertext only.
+4. **Offline Queue (FR-4):** Queues operations during connectivity loss and syncs using optimistic concurrency control with automatic conflict detection.
+5. **Cache/Update Policy (FR-5):** Enforces SHA-256 allowlist verification against the server manifest before caching any asset; `/api` is strictly never cached.
+6. **Remote Session Revocation (FR-6):** Evaluates anomaly scoring on IP/UA shifts; provides single-session termination, automatic revocation on password change, and emergency device-loss response.
+7. **Audit View (FR-7):** Displays append-only, hash-chained security events with explainable rule details, AI/rule-based explanations, and formula-injection-safe CSV export.
 
-## 6. Security controls (summary)
-bcrypt hashing | server-side sessions (token stored only as SHA-256) with expiry | CSRF header on every write | server-side role checks with generic `Access denied` + audit | login lockout | strict CSP, `nosniff`, `no-store` | parameterized SQL only | server-generated IDs | 128 KB body limit and field limits | stable error codes, no stack traces | secrets redacted from audit | audit table is append-only (DB triggers) and hash-chained | CSV export neutralizes formula injection. See `docs/THREAT_MODEL.md`.
+---
 
-## 7. Limitations and ethics
-- Localhost demo only; production hosting, TLS termination, and real attack deployment are out of scope. Set `COOKIE_SECURE=1` behind HTTPS.
-- Login rate-limit state is in memory (resets on restart). Risk scoring uses only User-Agent/IP (both spoofable); it is a transparent teaching model, not a full device-binding scheme.
-- Losing the notes passphrase means the notes are unrecoverable (by design).
-- XSS rules are signature-based and can be bypassed by novel payloads; output is also safe by construction (`textContent`, CSP).
-- Demo passwords are public; change them. All test payloads are inert strings used only against this local app. Gemini receives only redacted audit events.
+## 4. User and Administrator Walkthrough Guide
 
-## 8. Troubleshooting / recovery
-- *Backend unavailable (502):* start the backend first. *Port in use:* set `FRONTEND_PORT` or edit the uvicorn port in `scripts/run.py`.
-- *Reset all data:* stop the servers and delete `data/mobileweb.db*`; it is recreated and re-seeded on start.
-- *Service worker stuck:* DevTools > Application > Service Workers > Unregister, then reload.
+### For the Operator / Analyst:
+1. **Accessing the Vault:** Sign in as `analyst`. Click the **Vault** tab.
+2. **Encrypting a Note:** Enter a strong local passphrase (e.g. `MyVaultSecret!`), a public tag (`Meeting Q4`), and sensitive note text. Click **Save note (queued)**.
+3. **Offline Operation:** In browser DevTools > Network, select **Offline**. Create and edit notes. Notice the **Pending queue** counter increments. Re-enable network; click **Sync now** or wait for the automatic flush.
+4. **Handling Conflicts:** If a note was modified concurrently on another device, MobileWeb Shield identifies the version mismatch, marks the note with `CONFLICT`, preserves the server copy, and presents an *Overwrite server with mine* override option.
+5. **Session Risk Simulation:** Open the **Tools** tab. Run *Stolen-session simulation* to observe how deviations in simulated User-Agent or IP address trigger heuristic scoring (`FLAG` or `REVOKE`).
+
+### For the Administrator:
+1. **Risk Policy Configuration:** Sign in as `admin`. Open the **Audit Trail** tab. Set the risk threshold (e.g. `50`). All changes are recorded in the audit log.
+2. **Inspecting Audit Events:** Click **Load audit log**. Filter events by Action (`LOGIN`, `NOTE_SYNC`) or Outcome (`OK`, `DENIED`, `WARN`).
+3. **Verifying Tamper-Evidence:** Click **Verify chain**. The system walks the SHA-256 hash chain and confirms that zero records have been altered, inserted, or removed.
+4. **Explaining Events:** Click **Explain** next to any audit entry. MobileWeb Shield uses Gemini (or the built-in deterministic rule engine fallback) to deliver a clear 4-sentence summary of the security event.
+5. **Exporting Data:** Click **Export CSV**. The server streams an audit export sanitized against spreadsheet formula injection (`=`, `+`, `-`, `@`, `\t`, `\r`).
+6. **Emergency Device Revocation:** In the **Sessions** tab, click **I lost a device: revoke ALL my sessions** to immediately purge all active tokens across all devices.
+
+---
+
+## 5. Reproducible 10–15 Minute Demonstration Script
+
+| Step | Action | Expected Demonstration Behavior |
+|:---:|---|---|
+| **1** | Log in as `analyst` | Session established, CSRF token issued, status announces "Logged in". |
+| **2** | Save encrypted note | Passphrase derives AES-GCM-256 key; ciphertext synced; DB inspection verifies plaintext is absent. |
+| **3** | Test XSS rejection (T4) | Enter tag `<script>alert(1)</script>`. Server rejects with `XSS_DETECTED` and rule indicators. |
+| **4** | Test offline queue (T1) | Toggle DevTools *Offline*. Save note -> queue = 1. Toggle *Online* -> auto-sync completes. |
+| **5** | Test cache integrity (T3) | Under Tools, verify `/app.js` with fake hash `deadbeef` -> `DENY (HASH_MISMATCH)`. |
+| **6** | Test stolen session (T2) | Simulate abnormal User-Agent in Tools -> score exceeds threshold -> session auto-revoked. |
+| **7** | Emergency device loss (T5) | Click *I lost a device*. All analyst sessions terminated; report viewer remains unaffected. |
+| **8** | Admin audit & verify (FR-7) | Log in as `admin`. Open audit trail, click *Verify chain* -> `valid: true`. Click *Export CSV*. |
+
+---
+
+## 6. Security Controls & Mitigations Summary
+
+- **Authentication:** Bcrypt password hashing (12 work factor) with timing-equalized dummy verification.
+- **Session Protection:** Random 256-bit cryptographically secure tokens stored hashed (SHA-256), `HttpOnly`, `SameSite=Strict` cookies, idle timeouts.
+- **CSRF Defense:** Cryptographic CSRF tokens validated via constant-time comparison on all state-changing endpoints.
+- **Input Validation & Sanitization:** Server-side Pydantic models, body limit capped at 128 KB, 50 ops/sync ceiling, stable HTTP status codes (401, 403, 413, 422, 429).
+- **Defense in Depth:** Zero DOM sinks (`innerHTML`, `eval(`) in client code, strict CSP (`script-src 'self'`), `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`.
+- **Database Hardening:** 100% parameterized queries; SQLite triggers preventing UPDATE or DELETE on audit logs.
+- **Export Safety:** Leading formula triggers (`=`, `+`, `-`, `@`, `\t`, `\r`) stripped from user-controlled export columns.
+
+---
+
+## 7. Limitations and Ethics Statement
+- **Educational / Demonstration Scope:** Designed as an educational security suite running locally. Production deployment requires TLS termination (`COOKIE_SECURE=1`), distributed rate limiting (e.g. Redis), and external database replication.
+- **Cryptographic Boundary:** Passphrase loss results in permanent, unrecoverable data loss by mathematical design (no server backdoor).
+- **Inert Test Payloads:** All evaluation strings in `tests/fixtures/samples.json` are benign and non-destructive, strictly executed against the local test harness.
+- **Privacy Preservation:** Gemini AI audit explanations receive strictly pre-redacted metadata; secrets, passwords, and raw session tokens are never transmitted to external APIs.
+
+---
+
+## 8. Troubleshooting & Maintenance
+- **Backend Unavailable (HTTP 502):** Ensure the backend is running on port 8000 before accessing port 5173.
+- **Port Conflict:** Modify `FRONTEND_PORT` or `BACKEND_URL` in `.env` if ports 5173 or 8000 are in use.
+- **Reset Database:** Stop servers and remove `data/mobileweb.db*`. Restarting the backend automatically re-seeds default roles and settings.
+- **PWA Service Worker Reset:** Open browser DevTools > Application > Service Workers > click **Unregister**, or press `Ctrl + Shift + R` to fetch clean assets.

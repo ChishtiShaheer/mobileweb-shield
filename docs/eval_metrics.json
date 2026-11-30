@@ -5,5 +5,5 @@
   "false_positives": [],
   "false_negatives": [],
   "detection_rate": 1.0,
-  "avg_decision_latency_ms": 0.0028
+  "avg_decision_latency_ms": 0.0057
 }
